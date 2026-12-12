@@ -1,0 +1,70 @@
+# Status App backend
+
+## Setup
+
+Use Node.js 18.11 or newer, then run these commands from this directory:
+
+```bash
+npm install
+cp .env.example .env
+```
+
+Set `MONGO_URI`, a random `JWT_SECRET` of at least 32 characters, and SMTP
+credentials in `.env`. Do not commit `.env`; it is ignored by git.
+
+## Run
+
+```bash
+npm run dev
+npm start
+```
+
+The server listens on port `3000` by default. `GET /health` returns the server
+health status.
+
+## Base URL
+
+- Local development on the same machine: `http://localhost:3000`
+- Android emulator: `http://10.0.2.2:3000`
+- Physical phone: `http://<your-computer-LAN-IP>:3000` (same Wi-Fi)
+
+The authentication endpoints are relative to `/api/auth`.
+
+## Authentication API
+
+All request and response bodies are JSON. Example requests use `curl`; replace
+the base URL with the one appropriate for the device running the app.
+
+### 1. Send an email OTP
+
+`POST /api/auth/send-otp`
+
+```json
+{ "email": "user@example.com" }
+```
+
+OTP expires after 10 minutes, can be resent once per minute, and allows five
+verification attempts. Response: `{ "message": "OTP sent to your email" }`.
+
+### 2. Verify OTP and log in/create account
+
+`POST /api/auth/verify-otp`
+
+```json
+{ "email": "user@example.com", "otp": "123456" }
+```
+
+After a valid OTP, the server creates an account in MongoDB if this email is
+new; otherwise, it logs in the existing user. New users get a display name
+based on the part of their email before `@`. The response is
+`{ "message", "isNewUser", "token", "user" }`.
+
+Store the token securely in the app and send it to protected endpoints as
+`Authorization: Bearer <token>`.
+Use the exported `requireAuth` middleware from `middleware/authMiddleware.js`
+on any route that should require a logged-in user; current template and
+competition routes are not protected by this scaffold.
+
+Invalid input returns HTTP 400, invalid/expired OTP returns HTTP 400, and
+too many incorrect OTP attempts return HTTP 429. SMTP configuration is required
+for sending OTP emails.
