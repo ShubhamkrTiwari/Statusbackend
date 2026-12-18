@@ -1,13 +1,20 @@
 const { createHash, randomInt, timingSafeEqual } = require('crypto');
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const Otp = require('../models/Otp');
 const User = require('../models/User');
 const { sendOtpEmail } = require('../services/mailerService');
 
 const OTP_LIFETIME_MS = 10 * 60 * 1000;
-const OTP_RESEND_INTERVAL_MS = 60 * 1000;
+const OTP_RESEND_INTERVAL_MS = 30 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PROFILE_FIELD_LIMITS = {
+  displayName: 80,
+  purpose: 60,
+  religion: 60,
+  language: 60
+};
 
 function normalizeEmail(email) {
   return typeof email === 'string' ? email.trim().toLowerCase() : '';
@@ -66,8 +73,32 @@ async function sendOtp(req, res, next) {
       expiresAt: new Date(Date.now() + OTP_LIFETIME_MS)
     });
 
-    await sendOtpEmail(email, otp);
-    return res.status(200).json({ message: 'OTP sent to your email' });
+    const isDevOtpFallback =
+      process.env.NODE_ENV === 'development' && process.env.DEV_RETURN_OTP === 'true';
+    let deliveredViaEmail = true;
+
+    try {
+      await sendOtpEmail(email, otp);
+    } catch (mailError) {
+      if (!isDevOtpFallback) {
+        // Remove the unsent OTP so the user is not locked behind the 30s cooldown.
+        await Otp.deleteMany({ email }).catch(() => {});
+        throw mailError;
+      }
+      deliveredViaEmail = false;
+      console.warn(`[DEV OTP] SMTP failed (${mailError.message}); OTP for ${email}: ${otp}`);
+    }
+
+    const responseBody = {
+      message: deliveredViaEmail ? 'OTP sent to your email' : 'OTP generated (dev fallback)'
+    };
+    if (isDevOtpFallback) {
+      if (deliveredViaEmail) {
+        console.log(`[DEV OTP] OTP for ${email}: ${otp}`);
+      }
+      responseBody.devOtp = otp;
+    }
+    return res.status(200).json(responseBody);
   } catch (error) {
     return next(error);
   }
@@ -138,4 +169,89 @@ async function verifyOtp(req, res, next) {
   }
 }
 
-module.exports = { sendOtp, verifyOtp };
+async function findAuthenticatedUser(req, res) {
+  const userId = req.auth && req.auth.userId;
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    res.status(401).json({ message: 'Invalid or expired token' });
+    return null;
+  }
+
+  const user = await User.findById(userId);
+  if (!user) {
+    res.status(404).json({ message: 'User not found' });
+    return null;
+  }
+
+  return user;
+}
+
+/**
+ * Returns the authenticated user's profile.
+ */
+async function getMe(req, res, next) {
+  try {
+    const user = await findAuthenticatedUser(req, res);
+    if (!user) {
+      return undefined;
+    }
+
+    return res.status(200).json({ user: publicUser(user) });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+/**
+ * Updates allowed profile fields for the authenticated user.
+ */
+async function updateMe(req, res, next) {
+  try {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ message: 'Request body must be a JSON object' });
+    }
+
+    const updates = {};
+    for (const [field, maxLength] of Object.entries(PROFILE_FIELD_LIMITS)) {
+      if (!Object.prototype.hasOwnProperty.call(body, field)) {
+        continue;
+      }
+
+      if (typeof body[field] !== 'string') {
+        return res.status(400).json({ message: `${field} must be a string` });
+      }
+
+      const trimmed = body[field].trim();
+      if (!trimmed || trimmed.length > maxLength) {
+        return res.status(400).json({
+          message: `${field} must be between 1 and ${maxLength} characters`
+        });
+      }
+
+      updates[field] = trimmed;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        message: 'Provide at least one profile field to update: displayName, purpose, religion, language'
+      });
+    }
+
+    const user = await findAuthenticatedUser(req, res);
+    if (!user) {
+      return undefined;
+    }
+
+    Object.assign(user, updates);
+    await user.save();
+
+    return res.status(200).json({
+      message: 'Profile updated',
+      user: publicUser(user)
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+module.exports = { sendOtp, verifyOtp, getMe, updateMe };

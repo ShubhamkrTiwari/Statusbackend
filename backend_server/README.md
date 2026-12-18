@@ -17,6 +17,7 @@ credentials in `.env`. Do not commit `.env`; it is ignored by git.
 ```bash
 npm run dev
 npm start
+npm test
 ```
 
 The server listens on port `3000` by default. `GET /health` returns the server
@@ -43,7 +44,7 @@ the base URL with the one appropriate for the device running the app.
 { "email": "user@example.com" }
 ```
 
-OTP expires after 10 minutes, can be resent once per minute, and allows five
+OTP expires after 10 minutes, can be resent once every 30 seconds, and allows five
 verification attempts. Response: `{ "message": "OTP sent to your email" }`.
 
 ### 2. Verify OTP and log in/create account
@@ -61,10 +62,36 @@ based on the part of their email before `@`. The response is
 
 Store the token securely in the app and send it to protected endpoints as
 `Authorization: Bearer <token>`.
+
+### 3. Get current user profile
+
+`GET /api/auth/me`
+
+Requires `Authorization: Bearer <token>`. Response: `{ "user": { ... } }`.
+
+### 4. Update current user profile
+
+`PATCH /api/auth/me`
+
+Requires `Authorization: Bearer <token>`. Updatable fields: `displayName` (up to
+80 chars), `purpose`, `religion`, and `language` (up to 60 chars each).
+
+```json
+{ "displayName": "Alice", "purpose": "Business", "language": "English" }
+```
+
+Response: `{ "message": "Profile updated", "user": { ... } }`.
+
+### Protected routes
+
 Use the exported `requireAuth` middleware from `middleware/authMiddleware.js`
-on any route that should require a logged-in user; current template and
-competition routes are not protected by this scaffold.
+on any route that should require a logged-in user. Write routes
+(`POST /api/templates`, `POST /api/templates/like`, and
+`POST /api/competitions`) require `requireAuth`, while `GET` endpoints remain
+open.
 
 Invalid input returns HTTP 400, invalid/expired OTP returns HTTP 400, and
 too many incorrect OTP attempts return HTTP 429. SMTP configuration is required
-for sending OTP emails.
+for sending OTP emails; for local development without working SMTP, set
+`NODE_ENV=development` and `DEV_RETURN_OTP=true` in `.env` to log the OTP in the
+server console and return `devOtp` in the `/api/auth/send-otp` response.

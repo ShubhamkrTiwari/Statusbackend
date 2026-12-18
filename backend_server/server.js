@@ -13,6 +13,15 @@ const port = Number(process.env.PORT) || 3000;
 app.use(cors());
 app.use(express.json({ limit: '10kb' }));
 
+if (process.env.NODE_ENV !== 'test') {
+  app.use((req, res, next) => {
+    res.on('finish', () => {
+      console.log(`${req.method} ${req.originalUrl} -> ${res.statusCode}`);
+    });
+    next();
+  });
+}
+
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
 });
@@ -20,6 +29,10 @@ app.get('/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/templates', templateRoutes);
 app.use('/api/competitions', competitionRoutes);
+
+app.use((req, res) => {
+  res.status(404).json({ message: 'Route not found' });
+});
 
 app.use((error, req, res, next) => {
   console.error(error);
@@ -51,7 +64,11 @@ async function startServer() {
   });
 }
 
-startServer().catch((error) => {
-  console.error('Failed to start server:', error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  startServer().catch((error) => {
+    console.error('Failed to start server:', error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { app, startServer };
