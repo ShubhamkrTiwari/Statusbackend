@@ -9,8 +9,13 @@ const competitionRoutes = require('./routes/competitionRoutes');
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
+const corsOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
-app.use(cors());
+app.set('trust proxy', 1);
+app.use(cors(corsOrigins.length > 0 ? { origin: corsOrigins } : undefined));
 app.use(express.json({ limit: '10kb' }));
 
 if (process.env.NODE_ENV !== 'test') {
@@ -59,8 +64,8 @@ async function startServer() {
   }
 
   await connectDB();
-  app.listen(port, () => {
-    console.log(`Server listening on port ${port}`);
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`Server listening on port ${port} (0.0.0.0)`);
   });
 }
 
