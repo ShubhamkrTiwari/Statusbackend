@@ -1,7 +1,9 @@
 require('dotenv').config({ path: `${__dirname}/.env` });
 
+const path = require('path');
 const cors = require('cors');
 const express = require('express');
+const multer = require('multer');
 const connectDB = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const templateRoutes = require('./routes/templateRoutes');
@@ -31,6 +33,7 @@ app.get('/health', (req, res) => {
   res.status(200).json({ status: 'ok' });
 });
 
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use('/api/auth', authRoutes);
 app.use('/api/templates', templateRoutes);
 app.use('/api/competitions', competitionRoutes);
@@ -45,6 +48,15 @@ app.use((error, req, res, next) => {
     return next(error);
   }
 
+  if (error instanceof multer.MulterError) {
+    const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    const message =
+      error.code === 'LIMIT_FILE_SIZE' ? 'Uploaded image must be 5MB or smaller' : error.message;
+    return res.status(status).json({ message });
+  }
+  if (error.status === 400) {
+    return res.status(400).json({ message: error.message });
+  }
   if (error.type === 'entity.too.large') {
     return res.status(413).json({ message: 'Request body is too large' });
   }

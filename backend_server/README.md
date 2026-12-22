@@ -86,9 +86,27 @@ Response: `{ "message": "Profile updated", "user": { ... } }`.
 
 Use the exported `requireAuth` middleware from `middleware/authMiddleware.js`
 on any route that should require a logged-in user. Write routes
-(`POST /api/templates`, `POST /api/templates/like`, and
-`POST /api/competitions`) require `requireAuth`, while `GET` endpoints remain
-open.
+(`POST /api/templates`, `POST /api/templates/like`, `DELETE /api/templates/:id`,
+and `POST /api/competitions`) require `requireAuth`, while `GET` endpoints
+remain open (`GET /api/templates` also reads an optional Bearer token to compute
+`isLiked`).
+
+## Templates Feed API
+
+Templates uploaded by any authenticated user are stored in MongoDB and appear in
+everyone's feed (`GET /api/templates`), ordered newest first.
+
+- `GET /api/templates?category=&language=&mine=true&page=1&limit=20` — Shared
+  feed for all users.
+- `POST /api/templates` — Requires `Authorization: Bearer <token>`. Accepts
+  either JSON (`{ "title", "quote", "category", "language", "fontFamily", "imageUrl" }`)
+  or `multipart/form-data` with an `image` (or `file`) field up to 5 MB
+  (JPEG/PNG/WebP/GIF), served at `/uploads/templates/<filename>`.
+- `POST /api/templates/like` (or `POST /api/templates/:id/like`) — Requires
+  `Authorization: Bearer <token>` and `{ "templateId": "..." }`; toggles like
+  per user.
+- `DELETE /api/templates/:id` — Requires `Authorization: Bearer <token>`; only
+  the uploader can delete their template.
 
 Invalid input returns HTTP 400, invalid/expired OTP returns HTTP 400, and
 too many incorrect OTP attempts return HTTP 429. SMTP configuration is required

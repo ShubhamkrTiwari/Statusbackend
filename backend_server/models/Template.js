@@ -1,15 +1,20 @@
 const mongoose = require('mongoose');
 
 const templateSchema = new mongoose.Schema({
-  title: { type: String },
-  quote: { type: String, required: true },
-  author: { type: String, default: 'User' },
-  category: { type: String, default: 'All' },
-  language: { type: String, default: 'Hindi' },
-  imageUrl: { type: String },
-  fontFamily: { type: String, default: 'Poppins' },
-  likesCount: { type: Number, default: 0 },
-  createdAt: { type: Date, default: Date.now }
+  title: { type: String, trim: true, default: '' },
+  quote: { type: String, trim: true, default: '' },
+  author: { type: String, trim: true, default: 'User' },
+  category: { type: String, trim: true, default: 'All' },
+  language: { type: String, trim: true, default: 'Hindi' },
+  imageUrl: { type: String, trim: true, default: '' },
+  fontFamily: { type: String, trim: true, default: 'Poppins' },
+  likesCount: { type: Number, default: 0, min: 0 },
+  likedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
+  createdAt: { type: Date, default: Date.now, index: true }
 });
+
+templateSchema.index({ createdAt: -1 });
+templateSchema.index({ category: 1, language: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Template', templateSchema);
