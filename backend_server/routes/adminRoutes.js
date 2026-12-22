@@ -1,0 +1,26 @@
+const express = require('express');
+const adminController = require('../controllers/adminController');
+const competitionController = require('../controllers/competitionController');
+const { requireAdmin } = require('../middleware/authMiddleware');
+const { uploadTemplateImage } = require('../middleware/uploadMiddleware');
+
+const router = express.Router();
+
+router.post('/login', adminController.login);
+router.get('/me', requireAdmin, adminController.getAdminMe);
+router.get('/stats', requireAdmin, adminController.getDashboardStats);
+
+router.get('/users', requireAdmin, adminController.listUsers);
+router.patch('/users/:id', requireAdmin, adminController.updateUser);
+
+router.get('/templates', requireAdmin, adminController.listTemplatesAdmin);
+router.post('/templates', requireAdmin, uploadTemplateImage, adminController.createAdminTemplate);
+router.patch('/templates/:id', requireAdmin, uploadTemplateImage, adminController.updateAdminTemplate);
+router.delete('/templates/:id', requireAdmin, adminController.deleteAdminTemplate);
+
+router.get('/competitions', requireAdmin, competitionController.listCompetitions);
+router.post('/competitions', requireAdmin, adminController.createCompetition);
+router.patch('/competitions/:id', requireAdmin, adminController.updateCompetition);
+router.delete('/competitions/:id', requireAdmin, adminController.deleteCompetition);
+
+module.exports = router;

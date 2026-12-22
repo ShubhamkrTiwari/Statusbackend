@@ -134,6 +134,55 @@ async function getTemplates(req, res, next) {
   }
 }
 
+async function parseTemplatePayload(req, { requireContent = true } = {}) {
+  const uploadedFile = getUploadedFile(req);
+  const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+  const fields = {};
+
+  for (const [field, maxLength] of Object.entries(STRING_LIMITS)) {
+    if (body[field] === undefined || body[field] === null) {
+      continue;
+    }
+    if (typeof body[field] !== 'string') {
+      await safeUnlink(uploadedFile && uploadedFile.path);
+      return { errorStatus: 400, errorMessage: `${field} must be a string` };
+    }
+    const trimmed = body[field].trim();
+    if (trimmed.length > maxLength) {
+      await safeUnlink(uploadedFile && uploadedFile.path);
+      return {
+        errorStatus: 400,
+        errorMessage: `${field} must be at most ${maxLength} characters`
+      };
+    }
+    fields[field] = trimmed;
+  }
+
+  let finalImageUrl;
+  if (uploadedFile) {
+    finalImageUrl = `/uploads/templates/${uploadedFile.filename}`;
+  } else if (fields.imageUrl !== undefined) {
+    if (fields.imageUrl && !HTTP_URL_PATTERN.test(fields.imageUrl)) {
+      return { errorStatus: 400, errorMessage: 'imageUrl must be a valid http or https URL' };
+    }
+    finalImageUrl = fields.imageUrl;
+  }
+
+  if (requireContent && !fields.quote && !finalImageUrl) {
+    await safeUnlink(uploadedFile && uploadedFile.path);
+    return { errorStatus: 400, errorMessage: 'Provide either a quote or a template image' };
+  }
+
+  return { fields, finalImageUrl, uploadedFile };
+}
+
+async function deleteTemplateAndAsset(template) {
+  await Template.deleteOne({ _id: template._id });
+  if (typeof template.imageUrl === 'string' && template.imageUrl.startsWith('/uploads/templates/')) {
+    await safeUnlink(path.join(UPLOAD_DIR, path.basename(template.imageUrl)));
+  }
+}
+
 /**
  * Uploads a new template (JSON or multipart/form-data image) to the global feed.
  */
@@ -147,47 +196,20 @@ async function createTemplate(req, res, next) {
       return res.status(401).json({ message: 'Invalid or expired token' });
     }
 
-    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
-    const fields = {};
-    for (const [field, maxLength] of Object.entries(STRING_LIMITS)) {
-      if (body[field] === undefined || body[field] === null) {
-        continue;
-      }
-      if (typeof body[field] !== 'string') {
-        await safeUnlink(uploadedFile && uploadedFile.path);
-        return res.status(400).json({ message: `${field} must be a string` });
-      }
-      const trimmed = body[field].trim();
-      if (trimmed.length > maxLength) {
-        await safeUnlink(uploadedFile && uploadedFile.path);
-        return res.status(400).json({
-          message: `${field} must be at most ${maxLength} characters`
-        });
-      }
-      if (trimmed) {
-        fields[field] = trimmed;
-      }
+    const parsed = await parseTemplatePayload(req, { requireContent: true });
+    if (parsed.errorStatus) {
+      return res.status(parsed.errorStatus).json({ message: parsed.errorMessage });
     }
-
-    let finalImageUrl = '';
-    if (uploadedFile) {
-      finalImageUrl = `/uploads/templates/${uploadedFile.filename}`;
-    } else if (fields.imageUrl) {
-      if (!HTTP_URL_PATTERN.test(fields.imageUrl)) {
-        return res.status(400).json({ message: 'imageUrl must be a valid http or https URL' });
-      }
-      finalImageUrl = fields.imageUrl;
-    }
-
-    if (!fields.quote && !finalImageUrl) {
-      await safeUnlink(uploadedFile && uploadedFile.path);
-      return res.status(400).json({ message: 'Provide either a quote or a template image' });
-    }
+    const { fields, finalImageUrl } = parsed;
 
     const user = await User.findById(userId);
     if (!user) {
       await safeUnlink(uploadedFile && uploadedFile.path);
       return res.status(404).json({ message: 'User not found' });
+    }
+    if (user.isBlocked) {
+      await safeUnlink(uploadedFile && uploadedFile.path);
+      return res.status(403).json({ message: 'Your account has been suspended' });
     }
 
     const created = await Template.create({
@@ -196,7 +218,7 @@ async function createTemplate(req, res, next) {
       author: fields.author || user.displayName || 'User',
       category: fields.category || 'All',
       language: fields.language || user.language || 'Hindi',
-      imageUrl: finalImageUrl,
+      imageUrl: finalImageUrl || '',
       fontFamily: fields.fontFamily || 'Poppins',
       createdBy: user._id
     });
@@ -287,10 +309,7 @@ async function deleteTemplate(req, res, next) {
       return res.status(403).json({ message: 'You can only delete your own templates' });
     }
 
-    await Template.deleteOne({ _id: templateId });
-    if (typeof template.imageUrl === 'string' && template.imageUrl.startsWith('/uploads/templates/')) {
-      await safeUnlink(path.join(UPLOAD_DIR, path.basename(template.imageUrl)));
-    }
+    await deleteTemplateAndAsset(template);
 
     return res.status(200).json({ message: 'Template deleted' });
   } catch (error) {
@@ -302,5 +321,10 @@ module.exports = {
   getTemplates,
   createTemplate,
   toggleLike,
-  deleteTemplate
+  deleteTemplate,
+  formatTemplate,
+  parseTemplatePayload,
+  deleteTemplateAndAsset,
+  safeUnlink,
+  getUploadedFile
 };

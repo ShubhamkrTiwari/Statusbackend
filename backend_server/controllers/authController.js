@@ -33,7 +33,9 @@ function publicUser(user) {
     purpose: user.purpose,
     religion: user.religion,
     language: user.language,
-    isPremium: user.isPremium
+    isPremium: user.isPremium,
+    isBlocked: Boolean(user.isBlocked),
+    createdAt: user.createdAt
   };
 }
 
@@ -151,6 +153,8 @@ async function verifyOtp(req, res, next) {
           throw error;
         }
       }
+    } else if (user.isBlocked) {
+      return res.status(403).json({ message: 'Your account has been suspended' });
     } else if (!user.isVerified) {
       user.isVerified = true;
       await user.save();
@@ -179,6 +183,10 @@ async function findAuthenticatedUser(req, res) {
   const user = await User.findById(userId);
   if (!user) {
     res.status(404).json({ message: 'User not found' });
+    return null;
+  }
+  if (user.isBlocked) {
+    res.status(403).json({ message: 'Your account has been suspended' });
     return null;
   }
 

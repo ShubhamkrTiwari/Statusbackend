@@ -402,8 +402,8 @@ test('Authentication and route protection suite', async (t) => {
     assert.equal(user.saveCalls, 1);
   });
 
-  await t.test('Competition and template write routes require auth while GET routes stay open', async () => {
-    const token = jwt.sign({ email: 'alice@example.com' }, process.env.JWT_SECRET, {
+  await t.test('Protected write and admin routes reject unauthenticated requests', async () => {
+    const userToken = jwt.sign({ email: 'alice@example.com' }, process.env.JWT_SECRET, {
       subject: new mongoose.Types.ObjectId().toString(),
       expiresIn: '1h'
     });
@@ -412,8 +412,8 @@ test('Authentication and route protection suite', async (t) => {
     assert.equal((await requestJson(baseUrl, '/api/templates/like', { method: 'POST' })).status, 401);
     assert.equal((await requestJson(baseUrl, `/api/templates/${new mongoose.Types.ObjectId()}`, { method: 'DELETE' })).status, 401);
 
-    assert.equal((await requestJson(baseUrl, '/api/competitions')).status, 501);
-    assert.equal((await requestJson(baseUrl, '/api/competitions', { method: 'POST' })).status, 401);
-    assert.equal((await requestJson(baseUrl, '/api/competitions', { method: 'POST', token })).status, 501);
+    // Regular user token must be rejected by admin routes
+    assert.equal((await requestJson(baseUrl, '/api/admin/stats')).status, 401);
+    assert.equal((await requestJson(baseUrl, '/api/admin/stats', { token: userToken })).status, 401);
   });
 });

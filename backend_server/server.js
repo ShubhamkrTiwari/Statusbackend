@@ -6,6 +6,7 @@ const express = require('express');
 const multer = require('multer');
 const connectDB = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 const templateRoutes = require('./routes/templateRoutes');
 const competitionRoutes = require('./routes/competitionRoutes');
 
@@ -35,6 +36,7 @@ app.get('/health', (req, res) => {
 
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use('/api/auth', authRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api/templates', templateRoutes);
 app.use('/api/competitions', competitionRoutes);
 

@@ -8,7 +8,8 @@ const userSchema = new mongoose.Schema(
     purpose: { type: String, default: 'Personal' },
     religion: { type: String, default: 'Hindu' },
     language: { type: String, default: 'Hindi' },
-    isPremium: { type: Boolean, default: true }
+    isPremium: { type: Boolean, default: true },
+    isBlocked: { type: Boolean, default: false }
   },
   { timestamps: true }
 );

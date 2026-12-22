@@ -108,6 +108,19 @@ everyone's feed (`GET /api/templates`), ordered newest first.
 - `DELETE /api/templates/:id` — Requires `Authorization: Bearer <token>`; only
   the uploader can delete their template.
 
+## Admin App API
+
+Separate email/password authentication (`ADMIN_EMAIL` + `ADMIN_PASSWORD_HASH`
+or `ADMIN_PASSWORD` in `.env`) protects `/api/admin/*` routes.
+
+- `POST /api/admin/login` — `{ "email", "password" }` → returns admin JWT token.
+- `GET /api/admin/me` — Verify admin session (`Authorization: Bearer <admin_token>`).
+- `GET /api/admin/stats` — Dashboard totals (`totalUsers`, `verifiedUsers`, `premiumUsers`, `blockedUsers`, `totalTemplates`, `totalLikes`, `totalCompetitions`) + recent activity.
+- `GET /api/admin/users?search=&isPremium=&isBlocked=&page=1&limit=20`
+- `PATCH /api/admin/users/:id` — Toggle `isPremium`, `isBlocked`, or profile fields.
+- `GET /api/admin/templates`, `POST /api/admin/templates` (JSON or multipart image), `PATCH /api/admin/templates/:id`, `DELETE /api/admin/templates/:id` (moderation).
+- `GET /api/admin/competitions`, `POST /api/admin/competitions`, `PATCH /api/admin/competitions/:id`, `DELETE /api/admin/competitions/:id` (and public `GET /api/competitions`).
+
 Invalid input returns HTTP 400, invalid/expired OTP returns HTTP 400, and
 too many incorrect OTP attempts return HTTP 429. SMTP configuration is required
 for sending OTP emails; for local development without working SMTP, set
