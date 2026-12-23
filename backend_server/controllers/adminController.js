@@ -383,7 +383,7 @@ async function createAdminTemplate(req, res, next) {
     if (parsed.errorStatus) {
       return res.status(parsed.errorStatus).json({ message: parsed.errorMessage });
     }
-    const { fields, finalImageUrl } = parsed;
+    const { fields, finalImageUrl, finalVideoUrl, mediaType } = parsed;
 
     const created = await Template.create({
       title: fields.title || '',
@@ -392,6 +392,8 @@ async function createAdminTemplate(req, res, next) {
       category: fields.category || 'All',
       language: fields.language || 'Hindi',
       imageUrl: finalImageUrl || '',
+      videoUrl: finalVideoUrl || '',
+      mediaType: mediaType || (finalVideoUrl ? 'video' : 'image'),
       fontFamily: fields.fontFamily || 'Poppins',
       createdBy: null
     });
@@ -428,15 +430,17 @@ async function updateAdminTemplate(req, res, next) {
     if (parsed.errorStatus) {
       return res.status(parsed.errorStatus).json({ message: parsed.errorMessage });
     }
-    const { fields, finalImageUrl } = parsed;
+    const { fields, finalImageUrl, finalVideoUrl, mediaType } = parsed;
 
     const previousImageUrl = template.imageUrl;
+    const previousVideoUrl = template.videoUrl;
     const nextQuote = fields.quote !== undefined ? fields.quote : template.quote;
     const nextImageUrl = finalImageUrl !== undefined ? finalImageUrl : template.imageUrl;
+    const nextVideoUrl = finalVideoUrl !== undefined ? finalVideoUrl : template.videoUrl;
 
-    if (!nextQuote && !nextImageUrl) {
+    if (!nextQuote && !nextImageUrl && !nextVideoUrl) {
       await safeUnlink(uploadedFile && uploadedFile.path);
-      return res.status(400).json({ message: 'Template must retain a quote or an image' });
+      return res.status(400).json({ message: 'Template must retain a quote, image, or video' });
     }
 
     for (const field of ['title', 'quote', 'author', 'category', 'language', 'fontFamily']) {
@@ -446,6 +450,12 @@ async function updateAdminTemplate(req, res, next) {
     }
     if (finalImageUrl !== undefined) {
       template.imageUrl = finalImageUrl;
+    }
+    if (finalVideoUrl !== undefined) {
+      template.videoUrl = finalVideoUrl;
+    }
+    if (mediaType) {
+      template.mediaType = mediaType;
     }
 
     await template.save();
@@ -457,6 +467,14 @@ async function updateAdminTemplate(req, res, next) {
       previousImageUrl.startsWith('/uploads/templates/')
     ) {
       await safeUnlink(path.join(UPLOAD_DIR, path.basename(previousImageUrl)));
+    }
+    if (
+      finalVideoUrl !== undefined &&
+      previousVideoUrl !== finalVideoUrl &&
+      typeof previousVideoUrl === 'string' &&
+      previousVideoUrl.startsWith('/uploads/templates/')
+    ) {
+      await safeUnlink(path.join(UPLOAD_DIR, path.basename(previousVideoUrl)));
     }
 
     return res.status(200).json({

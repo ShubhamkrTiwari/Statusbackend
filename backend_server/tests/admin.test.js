@@ -394,6 +394,42 @@ test('Admin app auth, dashboard stats, users, templates, and competitions suite'
     assert.equal(fs.existsSync(diskPath), false);
   });
 
+  await t.test('Admin video upload appears in all users feed with mediaType=video', async () => {
+    const token = await loginAsAdmin();
+    const mp4Bytes = Buffer.from([0, 0, 0, 24, 102, 116, 121, 112, 109, 112, 52, 50]);
+    const form = new FormData();
+    form.append('title', 'Official Status Video');
+    form.append('category', 'Trending');
+    form.append('video', new Blob([mp4Bytes], { type: 'video/mp4' }), 'status.mp4');
+
+    const uploadRes = await fetch(`${baseUrl}/api/admin/templates`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form
+    });
+    assert.equal(uploadRes.status, 201);
+    const created = await uploadRes.json();
+    assert.equal(created.template.mediaType, 'video');
+    assert.match(created.template.videoUrl, /^http:\/\/127\.0\.0\.1:\d+\/uploads\/templates\/.+\.mp4$/);
+
+    const diskPath = path.join(UPLOAD_DIR, path.basename(created.template.videoUrl));
+    createdFiles.push(diskPath);
+    assert.equal(fs.existsSync(diskPath), true);
+
+    const feedRes = await requestJson(baseUrl, '/api/templates?mediaType=video');
+    assert.equal(feedRes.status, 200);
+    assert.equal(feedRes.data.templates.length, 1);
+    assert.equal(feedRes.data.templates[0].id, created.template.id);
+    assert.equal(feedRes.data.templates[0].mediaType, 'video');
+
+    const delRes = await requestJson(baseUrl, `/api/admin/templates/${created.template.id}`, {
+      method: 'DELETE',
+      token
+    });
+    assert.equal(delRes.status, 200);
+    assert.equal(fs.existsSync(diskPath), false);
+  });
+
   await t.test('Competitions CRUD works for admin and public GET /api/competitions stays open', async () => {
     const token = await loginAsAdmin();
 

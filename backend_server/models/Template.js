@@ -7,6 +7,8 @@ const templateSchema = new mongoose.Schema({
   category: { type: String, trim: true, default: 'All' },
   language: { type: String, trim: true, default: 'Hindi' },
   imageUrl: { type: String, trim: true, default: '' },
+  videoUrl: { type: String, trim: true, default: '' },
+  mediaType: { type: String, enum: ['image', 'video'], default: 'image' },
   fontFamily: { type: String, trim: true, default: 'Poppins' },
   likesCount: { type: Number, default: 0, min: 0 },
   likedBy: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],

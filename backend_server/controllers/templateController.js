@@ -3,7 +3,7 @@ const path = require('path');
 const mongoose = require('mongoose');
 const Template = require('../models/Template');
 const User = require('../models/User');
-const { UPLOAD_DIR } = require('../middleware/uploadMiddleware');
+const { UPLOAD_DIR, isVideoMimeType } = require('../middleware/uploadMiddleware');
 
 const DEFAULT_PAGE_LIMIT = 20;
 const MAX_PAGE_LIMIT = 50;
@@ -15,7 +15,8 @@ const STRING_LIMITS = {
   category: 60,
   language: 60,
   fontFamily: 60,
-  imageUrl: 1000
+  imageUrl: 1000,
+  videoUrl: 1000
 };
 
 async function safeUnlink(filePath) {
@@ -35,11 +36,10 @@ function getUploadedFile(req) {
   if (!req.files || typeof req.files !== 'object') {
     return null;
   }
-  if (Array.isArray(req.files.image) && req.files.image[0]) {
-    return req.files.image[0];
-  }
-  if (Array.isArray(req.files.file) && req.files.file[0]) {
-    return req.files.file[0];
+  for (const field of ['video', 'image', 'media', 'file']) {
+    if (Array.isArray(req.files[field]) && req.files[field][0]) {
+      return req.files[field][0];
+    }
   }
   return null;
 }
@@ -62,6 +62,9 @@ function formatTemplate(doc, viewerUserId, req) {
   const isLiked = Boolean(
     viewerUserId && likedBy.some((id) => id && id.toString() === viewerUserId)
   );
+  const resolvedImageUrl = resolveImageUrl(doc.imageUrl || '', req);
+  const resolvedVideoUrl = resolveImageUrl(doc.videoUrl || '', req);
+  const mediaType = doc.mediaType === 'video' || resolvedVideoUrl ? 'video' : 'image';
 
   return {
     id: doc._id,
@@ -70,7 +73,9 @@ function formatTemplate(doc, viewerUserId, req) {
     author: doc.author || 'User',
     category: doc.category || 'All',
     language: doc.language || 'Hindi',
-    imageUrl: resolveImageUrl(doc.imageUrl || '', req),
+    imageUrl: resolvedImageUrl,
+    videoUrl: resolvedVideoUrl,
+    mediaType,
     fontFamily: doc.fontFamily || 'Poppins',
     likesCount: Math.max(0, Number(doc.likesCount) || 0),
     isLiked,
@@ -95,6 +100,11 @@ async function getTemplates(req, res, next) {
     const language = typeof query.language === 'string' ? query.language.trim() : '';
     if (language && language.toLowerCase() !== 'all') {
       filter.language = language;
+    }
+
+    const mediaType = typeof query.mediaType === 'string' ? query.mediaType.trim().toLowerCase() : '';
+    if (mediaType === 'image' || mediaType === 'video') {
+      filter.mediaType = mediaType;
     }
 
     if (query.mine === 'true') {
@@ -159,27 +169,52 @@ async function parseTemplatePayload(req, { requireContent = true } = {}) {
   }
 
   let finalImageUrl;
+  let finalVideoUrl;
+  let mediaType;
+
   if (uploadedFile) {
-    finalImageUrl = `/uploads/templates/${uploadedFile.filename}`;
-  } else if (fields.imageUrl !== undefined) {
-    if (fields.imageUrl && !HTTP_URL_PATTERN.test(fields.imageUrl)) {
-      return { errorStatus: 400, errorMessage: 'imageUrl must be a valid http or https URL' };
+    const relativeUrl = `/uploads/templates/${uploadedFile.filename}`;
+    if (isVideoMimeType(uploadedFile.mimetype)) {
+      finalVideoUrl = relativeUrl;
+      mediaType = 'video';
+    } else {
+      finalImageUrl = relativeUrl;
+      mediaType = 'image';
     }
-    finalImageUrl = fields.imageUrl;
+  } else {
+    if (fields.imageUrl !== undefined) {
+      if (fields.imageUrl && !HTTP_URL_PATTERN.test(fields.imageUrl)) {
+        return { errorStatus: 400, errorMessage: 'imageUrl must be a valid http or https URL' };
+      }
+      finalImageUrl = fields.imageUrl;
+    }
+    if (fields.videoUrl !== undefined) {
+      if (fields.videoUrl && !HTTP_URL_PATTERN.test(fields.videoUrl)) {
+        return { errorStatus: 400, errorMessage: 'videoUrl must be a valid http or https URL' };
+      }
+      finalVideoUrl = fields.videoUrl;
+    }
+    if (finalVideoUrl) {
+      mediaType = 'video';
+    } else if (finalImageUrl) {
+      mediaType = 'image';
+    }
   }
 
-  if (requireContent && !fields.quote && !finalImageUrl) {
+  if (requireContent && !fields.quote && !finalImageUrl && !finalVideoUrl) {
     await safeUnlink(uploadedFile && uploadedFile.path);
-    return { errorStatus: 400, errorMessage: 'Provide either a quote or a template image' };
+    return { errorStatus: 400, errorMessage: 'Provide a quote, image, or video' };
   }
 
-  return { fields, finalImageUrl, uploadedFile };
+  return { fields, finalImageUrl, finalVideoUrl, mediaType, uploadedFile };
 }
 
 async function deleteTemplateAndAsset(template) {
   await Template.deleteOne({ _id: template._id });
-  if (typeof template.imageUrl === 'string' && template.imageUrl.startsWith('/uploads/templates/')) {
-    await safeUnlink(path.join(UPLOAD_DIR, path.basename(template.imageUrl)));
+  for (const url of [template.imageUrl, template.videoUrl]) {
+    if (typeof url === 'string' && url.startsWith('/uploads/templates/')) {
+      await safeUnlink(path.join(UPLOAD_DIR, path.basename(url)));
+    }
   }
 }
 
@@ -200,7 +235,7 @@ async function createTemplate(req, res, next) {
     if (parsed.errorStatus) {
       return res.status(parsed.errorStatus).json({ message: parsed.errorMessage });
     }
-    const { fields, finalImageUrl } = parsed;
+    const { fields, finalImageUrl, finalVideoUrl, mediaType } = parsed;
 
     const user = await User.findById(userId);
     if (!user) {
@@ -219,6 +254,8 @@ async function createTemplate(req, res, next) {
       category: fields.category || 'All',
       language: fields.language || user.language || 'Hindi',
       imageUrl: finalImageUrl || '',
+      videoUrl: finalVideoUrl || '',
+      mediaType: mediaType || (finalVideoUrl ? 'video' : 'image'),
       fontFamily: fields.fontFamily || 'Poppins',
       createdBy: user._id
     });

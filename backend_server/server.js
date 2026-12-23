@@ -53,7 +53,7 @@ app.use((error, req, res, next) => {
   if (error instanceof multer.MulterError) {
     const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
     const message =
-      error.code === 'LIMIT_FILE_SIZE' ? 'Uploaded image must be 5MB or smaller' : error.message;
+      error.code === 'LIMIT_FILE_SIZE' ? 'Uploaded media must be 50MB or smaller' : error.message;
     return res.status(status).json({ message });
   }
   if (error.status === 400) {
