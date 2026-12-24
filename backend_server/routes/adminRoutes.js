@@ -2,6 +2,7 @@ const express = require('express');
 const adminController = require('../controllers/adminController');
 const competitionController = require('../controllers/competitionController');
 const subscriptionController = require('../controllers/subscriptionController');
+const appConfigController = require('../controllers/appConfigController');
 const { requireAdmin } = require('../middleware/authMiddleware');
 const { uploadTemplateImage } = require('../middleware/uploadMiddleware');
 
@@ -26,5 +27,8 @@ router.delete('/competitions/:id', requireAdmin, adminController.deleteCompetiti
 
 router.get('/subscriptions', requireAdmin, subscriptionController.listAllPlansAdmin);
 router.patch('/subscriptions/:idOrCode', requireAdmin, subscriptionController.updatePlan);
+
+router.get('/app-update', requireAdmin, appConfigController.getAppUpdateAdmin);
+router.patch('/app-update', requireAdmin, appConfigController.updateAppUpdate);
 
 module.exports = router;
