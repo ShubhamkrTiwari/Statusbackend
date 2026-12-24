@@ -1,6 +1,6 @@
 const fs = require('fs');
-const admin = require('firebase-admin');
-const { getApps } = require('firebase-admin/app');
+const { cert, getApps, initializeApp } = require('firebase-admin/app');
+const { getMessaging } = require('firebase-admin/messaging');
 
 const FCM_BATCH_SIZE = 500;
 const INVALID_TOKEN_CODES = new Set([
@@ -27,7 +27,7 @@ function loadServiceAccount() {
 
 function getFirebaseMessaging() {
   if (initialized) {
-    return admin.messaging();
+    return getMessaging();
   }
   if (initFailed) {
     return null;
@@ -36,7 +36,7 @@ function getFirebaseMessaging() {
   try {
     if (getApps().length > 0) {
       initialized = true;
-      return admin.messaging();
+      return getMessaging();
     }
 
     const serviceAccount = loadServiceAccount();
@@ -44,11 +44,11 @@ function getFirebaseMessaging() {
       return null;
     }
 
-    admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount)
+    initializeApp({
+      credential: cert(serviceAccount)
     });
     initialized = true;
-    return admin.messaging();
+    return getMessaging();
   } catch (error) {
     initFailed = true;
     console.error('Firebase Admin initialization failed:', error.message);
