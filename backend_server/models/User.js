@@ -9,7 +9,8 @@ const userSchema = new mongoose.Schema(
     religion: { type: String, default: 'Hindu' },
     language: { type: String, default: 'Hindi' },
     isPremium: { type: Boolean, default: true },
-    isBlocked: { type: Boolean, default: false }
+    isBlocked: { type: Boolean, default: false },
+    fcmTokens: [{ type: String, trim: true }]
   },
   { timestamps: true }
 );
