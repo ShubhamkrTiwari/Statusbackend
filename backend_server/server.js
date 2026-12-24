@@ -9,6 +9,7 @@ const authRoutes = require('./routes/authRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const templateRoutes = require('./routes/templateRoutes');
 const competitionRoutes = require('./routes/competitionRoutes');
+const subscriptionRoutes = require('./routes/subscriptionRoutes');
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -39,6 +40,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/templates', templateRoutes);
 app.use('/api/competitions', competitionRoutes);
+app.use('/api/subscriptions', subscriptionRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ message: 'Route not found' });
