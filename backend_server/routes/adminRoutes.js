@@ -30,6 +30,10 @@ router.delete('/competitions/:id', requireAdmin, adminController.deleteCompetiti
 router.get('/subscriptions', requireAdmin, subscriptionController.listAllPlansAdmin);
 router.patch('/subscriptions/:idOrCode', requireAdmin, subscriptionController.updatePlan);
 
+router.get('/subscribers', requireAdmin, subscriptionController.listSubscribersAdmin);
+router.patch('/subscribers/:id', requireAdmin, subscriptionController.updateSubscriberAdmin);
+router.delete('/subscribers/:id', requireAdmin, subscriptionController.deleteSubscriberAdmin);
+
 router.get('/app-update', requireAdmin, appConfigController.getAppUpdateAdmin);
 router.patch('/app-update', requireAdmin, appConfigController.updateAppUpdate);
 
