@@ -10,6 +10,7 @@ process.env.JWT_SECRET = 'test-secret-that-is-at-least-32-characters-long';
 process.env.JWT_EXPIRES_IN = '1h';
 
 const Competition = require('../models/Competition');
+const LoginLog = require('../models/LoginLog');
 const Template = require('../models/Template');
 const User = require('../models/User');
 const { _resetLoginFailures } = require('../controllers/adminController');
@@ -68,12 +69,15 @@ test('Admin app auth, dashboard stats, users, templates, and competitions suite'
     compFind: Competition.find,
     compFindById: Competition.findById,
     compCreate: Competition.create,
-    compDeleteOne: Competition.deleteOne
+    compDeleteOne: Competition.deleteOne,
+    loginLogCount: LoginLog.countDocuments,
+    loginLogFind: LoginLog.find
   };
 
   let users;
   let templates;
   let competitions;
+  let loginLogs;
   const adminEmail = 'admin@caratonetechnologies.com';
   const adminPassword = 'StrongAdminPassword!2026';
   const salt = 'testsalt12345678';
@@ -245,9 +249,26 @@ test('Admin app auth, dashboard stats, users, templates, and competitions suite'
       competitions.splice(idx, 1);
       return { deletedCount: 1 };
     };
+
+    loginLogs = [
+      {
+        _id: new mongoose.Types.ObjectId(),
+        userId: users[0]._id,
+        email: users[0].email,
+        displayName: users[0].displayName,
+        isNewUser: false,
+        ip: '127.0.0.1',
+        userAgent: 'CraftUs/1.0',
+        loggedInAt: new Date('2026-12-20T10:00:00Z')
+      }
+    ];
+    LoginLog.countDocuments = async () => loginLogs.length;
+    LoginLog.find = (filter = {}) => makeFindChain(loginLogs, filter);
   });
 
   t.after(() => {
+    LoginLog.countDocuments = original.loginLogCount;
+    LoginLog.find = original.loginLogFind;
     User.countDocuments = original.userCount;
     User.find = original.userFind;
     User.findById = original.userFindById;
@@ -320,10 +341,17 @@ test('Admin app auth, dashboard stats, users, templates, and competitions suite'
       blockedUsers: 1,
       totalTemplates: 1,
       totalLikes: 5,
-      totalCompetitions: 1
+      totalCompetitions: 1,
+      totalLogins: 1
     });
     assert.equal(res.data.recentUsers.length, 2);
     assert.equal(res.data.recentTemplates.length, 1);
+    assert.equal(res.data.recentLogins.length, 1);
+
+    const loginsRes = await requestJson(baseUrl, '/api/admin/logins', { token });
+    assert.equal(loginsRes.status, 200);
+    assert.equal(loginsRes.data.logins.length, 1);
+    assert.equal(loginsRes.data.logins[0].email, 'alice@example.com');
   });
 
   await t.test('GET and PATCH /api/admin/users list, search, and toggle isPremium/isBlocked', async () => {

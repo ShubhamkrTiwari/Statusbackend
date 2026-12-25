@@ -3,6 +3,7 @@ const path = require('path');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const Competition = require('../models/Competition');
+const LoginLog = require('../models/LoginLog');
 const Template = require('../models/Template');
 const User = require('../models/User');
 const { UPLOAD_DIR } = require('../middleware/uploadMiddleware');
@@ -85,6 +86,8 @@ function formatAdminUser(user) {
     language: user.language,
     isPremium: Boolean(user.isPremium),
     isBlocked: Boolean(user.isBlocked),
+    loginCount: Number(user.loginCount) || 0,
+    lastLoginAt: user.lastLoginAt || null,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt
   };
@@ -189,8 +192,10 @@ async function getDashboardStats(req, res, next) {
       totalTemplates,
       likesAgg,
       totalCompetitions,
+      totalLogins,
       recentUserDocs,
-      recentTemplateDocs
+      recentTemplateDocs,
+      recentLoginDocs
     ] = await Promise.all([
       User.countDocuments({}),
       User.countDocuments({ isVerified: true }),
@@ -199,8 +204,10 @@ async function getDashboardStats(req, res, next) {
       Template.countDocuments({}),
       Template.aggregate([{ $group: { _id: null, totalLikes: { $sum: '$likesCount' } } }]),
       Competition.countDocuments({}),
+      LoginLog.countDocuments({}),
       User.find({}).sort({ createdAt: -1 }).limit(5),
-      Template.find({}).sort({ createdAt: -1 }).limit(5)
+      Template.find({}).sort({ createdAt: -1 }).limit(5),
+      LoginLog.find({}).sort({ loggedInAt: -1 }).limit(10)
     ]);
 
     const totalLikes =
@@ -216,10 +223,21 @@ async function getDashboardStats(req, res, next) {
         blockedUsers,
         totalTemplates,
         totalLikes,
-        totalCompetitions
+        totalCompetitions,
+        totalLogins
       },
       recentUsers: recentUserDocs.map(formatAdminUser),
-      recentTemplates: recentTemplateDocs.map((doc) => formatTemplate(doc, null, req))
+      recentTemplates: recentTemplateDocs.map((doc) => formatTemplate(doc, null, req)),
+      recentLogins: recentLoginDocs.map((doc) => ({
+        id: doc._id,
+        userId: doc.userId,
+        email: doc.email,
+        displayName: doc.displayName || '',
+        isNewUser: Boolean(doc.isNewUser),
+        ip: doc.ip || '',
+        userAgent: doc.userAgent || '',
+        loggedInAt: doc.loggedInAt
+      }))
     });
   } catch (error) {
     return next(error);
@@ -635,10 +653,62 @@ async function deleteCompetition(req, res, next) {
   }
 }
 
+/**
+ * Lists user login history (newest first) for the admin app.
+ */
+async function listLogins(req, res, next) {
+  try {
+    const query = req.query || {};
+    const filter = {};
+
+    const search = typeof query.search === 'string' ? query.search.trim() : '';
+    if (search) {
+      const regex = new RegExp(escapeRegex(search), 'i');
+      filter.$or = [{ email: regex }, { displayName: regex }];
+    }
+
+    const userId = typeof query.userId === 'string' ? query.userId.trim() : '';
+    if (userId) {
+      if (!mongoose.Types.ObjectId.isValid(userId)) {
+        return res.status(400).json({ message: 'A valid userId is required' });
+      }
+      filter.userId = userId;
+    }
+
+    const { page, limit, skip } = parsePagination(query);
+    const [docs, total] = await Promise.all([
+      LoginLog.find(filter).sort({ loggedInAt: -1 }).skip(skip).limit(limit),
+      LoginLog.countDocuments(filter)
+    ]);
+
+    return res.status(200).json({
+      logins: docs.map((doc) => ({
+        id: doc._id,
+        userId: doc.userId,
+        email: doc.email,
+        displayName: doc.displayName || '',
+        isNewUser: Boolean(doc.isNewUser),
+        ip: doc.ip || '',
+        userAgent: doc.userAgent || '',
+        loggedInAt: doc.loggedInAt
+      })),
+      pagination: {
+        page,
+        limit,
+        total,
+        hasMore: skip + docs.length < total
+      }
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 module.exports = {
   login,
   getAdminMe,
   getDashboardStats,
+  listLogins,
   listUsers,
   updateUser,
   listTemplatesAdmin,

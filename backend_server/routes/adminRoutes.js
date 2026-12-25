@@ -12,6 +12,7 @@ const router = express.Router();
 router.post('/login', adminController.login);
 router.get('/me', requireAdmin, adminController.getAdminMe);
 router.get('/stats', requireAdmin, adminController.getDashboardStats);
+router.get('/logins', requireAdmin, adminController.listLogins);
 
 router.get('/users', requireAdmin, adminController.listUsers);
 router.patch('/users/:id', requireAdmin, adminController.updateUser);

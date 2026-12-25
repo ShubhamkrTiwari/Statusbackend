@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
 const Otp = require('../models/Otp');
 const User = require('../models/User');
+const LoginLog = require('../models/LoginLog');
 const { sendOtpEmail } = require('../services/mailerService');
 
 const OTP_LIFETIME_MS = 10 * 60 * 1000;
@@ -35,6 +36,8 @@ function publicUser(user) {
     language: user.language,
     isPremium: user.isPremium,
     isBlocked: Boolean(user.isBlocked),
+    loginCount: Number(user.loginCount) || 0,
+    lastLoginAt: user.lastLoginAt || null,
     createdAt: user.createdAt
   };
 }
@@ -159,6 +162,24 @@ async function verifyOtp(req, res, next) {
       user.isVerified = true;
       await user.save();
     }
+
+    user.loginCount = (Number(user.loginCount) || 0) + 1;
+    user.lastLoginAt = new Date();
+    if (typeof user.save === 'function') {
+      await user.save();
+    }
+
+    await LoginLog.create({
+      userId: user._id,
+      email: user.email,
+      displayName: user.displayName || '',
+      isNewUser,
+      ip: req.ip || '',
+      userAgent: (req.get('user-agent') || '').slice(0, 300),
+      loggedInAt: user.lastLoginAt
+    }).catch((err) => {
+      console.warn('Failed to write login log:', err.message);
+    });
 
     await Otp.deleteMany({ email });
 

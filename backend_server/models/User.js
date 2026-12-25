@@ -10,6 +10,8 @@ const userSchema = new mongoose.Schema(
     language: { type: String, default: 'Hindi' },
     isPremium: { type: Boolean, default: true },
     isBlocked: { type: Boolean, default: false },
+    loginCount: { type: Number, default: 0, min: 0 },
+    lastLoginAt: { type: Date, default: null },
     fcmTokens: [{ type: String, trim: true }]
   },
   { timestamps: true }

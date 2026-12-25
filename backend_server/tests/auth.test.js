@@ -23,6 +23,7 @@ require.cache[mailerPath] = {
 
 const Otp = require('../models/Otp');
 const User = require('../models/User');
+const LoginLog = require('../models/LoginLog');
 const { app } = require('../server');
 
 function hashOtp(otp) {
@@ -87,7 +88,8 @@ test('Authentication and route protection suite', async (t) => {
     otpCreate: Otp.create,
     userFindOne: User.findOne,
     userFindById: User.findById,
-    userCreate: User.create
+    userCreate: User.create,
+    loginLogCreate: LoginLog.create
   };
 
   t.beforeEach(() => {
@@ -97,6 +99,7 @@ test('Authentication and route protection suite', async (t) => {
     sendOtpEmailImpl = async (email, otp) => {
       sentEmails.push({ email, otp });
     };
+    LoginLog.create = async (doc) => doc;
     Otp.findOne = original.otpFindOne;
     Otp.deleteMany = original.otpDeleteMany;
     Otp.create = original.otpCreate;
