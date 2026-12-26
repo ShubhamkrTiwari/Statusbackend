@@ -12,6 +12,7 @@ const competitionRoutes = require('./routes/competitionRoutes');
 const subscriptionRoutes = require('./routes/subscriptionRoutes');
 const appUpdateRoutes = require('./routes/appUpdateRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
+const { getMaintenanceStatus, maintenanceGuard } = require('./controllers/maintenanceController');
 
 const app = express();
 const port = Number(process.env.PORT) || 3000;
@@ -38,13 +39,14 @@ app.get('/health', (req, res) => {
 });
 
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
-app.use('/api/auth', authRoutes);
+app.get('/api/maintenance', getMaintenanceStatus);
 app.use('/api/admin', adminRoutes);
-app.use('/api/templates', templateRoutes);
-app.use('/api/competitions', competitionRoutes);
-app.use('/api/subscriptions', subscriptionRoutes);
-app.use('/api/app-update', appUpdateRoutes);
-app.use('/api/notifications', notificationRoutes);
+app.use('/api/auth', maintenanceGuard, authRoutes);
+app.use('/api/templates', maintenanceGuard, templateRoutes);
+app.use('/api/competitions', maintenanceGuard, competitionRoutes);
+app.use('/api/subscriptions', maintenanceGuard, subscriptionRoutes);
+app.use('/api/app-update', maintenanceGuard, appUpdateRoutes);
+app.use('/api/notifications', maintenanceGuard, notificationRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ message: 'Route not found' });

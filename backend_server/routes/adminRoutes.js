@@ -4,6 +4,7 @@ const competitionController = require('../controllers/competitionController');
 const subscriptionController = require('../controllers/subscriptionController');
 const appConfigController = require('../controllers/appConfigController');
 const notificationController = require('../controllers/notificationController');
+const maintenanceController = require('../controllers/maintenanceController');
 const { requireAdmin } = require('../middleware/authMiddleware');
 const { uploadTemplateImage } = require('../middleware/uploadMiddleware');
 
@@ -39,5 +40,8 @@ router.patch('/app-update', requireAdmin, appConfigController.updateAppUpdate);
 
 router.get('/notifications', requireAdmin, notificationController.listNotificationsAdmin);
 router.post('/notifications/send', requireAdmin, notificationController.sendAdminNotification);
+
+router.get('/maintenance', requireAdmin, maintenanceController.getMaintenanceAdmin);
+router.patch('/maintenance', requireAdmin, maintenanceController.updateMaintenance);
 
 module.exports = router;
