@@ -24,6 +24,7 @@ router.patch('/templates/:id', requireAdmin, uploadTemplateImage, adminControlle
 router.delete('/templates/:id', requireAdmin, adminController.deleteAdminTemplate);
 
 router.get('/competitions', requireAdmin, competitionController.listCompetitions);
+router.get('/competitions/scoreboard', requireAdmin, competitionController.getScoreboard);
 router.post('/competitions', requireAdmin, adminController.createCompetition);
 router.patch('/competitions/:id', requireAdmin, adminController.updateCompetition);
 router.delete('/competitions/:id', requireAdmin, adminController.deleteCompetition);
