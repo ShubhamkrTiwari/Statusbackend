@@ -32,16 +32,46 @@ async function safeUnlink(filePath) {
   }
 }
 
-function getUploadedFile(req) {
+function getUploadedFiles(req) {
+  const result = {
+    videoFile: null,
+    imageFile: null,
+    genericFile: null,
+    allFiles: []
+  };
   if (!req.files || typeof req.files !== 'object') {
-    return null;
+    return result;
   }
-  for (const field of ['video', 'image', 'media', 'file']) {
+  if (Array.isArray(req.files.video) && req.files.video[0]) {
+    result.videoFile = req.files.video[0];
+    result.allFiles.push(result.videoFile);
+  }
+  if (Array.isArray(req.files.image) && req.files.image[0]) {
+    result.imageFile = req.files.image[0];
+    result.allFiles.push(result.imageFile);
+  }
+  for (const field of ['media', 'file']) {
     if (Array.isArray(req.files[field]) && req.files[field][0]) {
-      return req.files[field][0];
+      result.genericFile = req.files[field][0];
+      result.allFiles.push(result.genericFile);
+      break;
     }
   }
-  return null;
+  return result;
+}
+
+function getUploadedFile(req) {
+  const { videoFile, imageFile, genericFile } = getUploadedFiles(req);
+  return videoFile || imageFile || genericFile || null;
+}
+
+async function cleanupUploadedFiles(files) {
+  if (!Array.isArray(files)) {
+    return;
+  }
+  for (const file of files) {
+    await safeUnlink(file && file.path);
+  }
 }
 
 function resolveImageUrl(rawUrl, req) {
@@ -145,7 +175,8 @@ async function getTemplates(req, res, next) {
 }
 
 async function parseTemplatePayload(req, { requireContent = true } = {}) {
-  const uploadedFile = getUploadedFile(req);
+  const { videoFile, imageFile, genericFile, allFiles } = getUploadedFiles(req);
+  const uploadedFile = videoFile || imageFile || genericFile || null;
   const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
   const fields = {};
 
@@ -154,12 +185,12 @@ async function parseTemplatePayload(req, { requireContent = true } = {}) {
       continue;
     }
     if (typeof body[field] !== 'string') {
-      await safeUnlink(uploadedFile && uploadedFile.path);
+      await cleanupUploadedFiles(allFiles);
       return { errorStatus: 400, errorMessage: `${field} must be a string` };
     }
     const trimmed = body[field].trim();
     if (trimmed.length > maxLength) {
-      await safeUnlink(uploadedFile && uploadedFile.path);
+      await cleanupUploadedFiles(allFiles);
       return {
         errorStatus: 400,
         errorMessage: `${field} must be at most ${maxLength} characters`
@@ -172,41 +203,50 @@ async function parseTemplatePayload(req, { requireContent = true } = {}) {
   let finalVideoUrl;
   let mediaType;
 
-  if (uploadedFile) {
-    const relativeUrl = `/uploads/templates/${uploadedFile.filename}`;
-    if (isVideoMimeType(uploadedFile.mimetype)) {
-      finalVideoUrl = relativeUrl;
-      mediaType = 'video';
-    } else {
+  if (videoFile) {
+    finalVideoUrl = `/uploads/templates/${videoFile.filename}`;
+  }
+  if (imageFile) {
+    finalImageUrl = `/uploads/templates/${imageFile.filename}`;
+  }
+  if (genericFile) {
+    const relativeUrl = `/uploads/templates/${genericFile.filename}`;
+    if (isVideoMimeType(genericFile.mimetype)) {
+      if (!finalVideoUrl) {
+        finalVideoUrl = relativeUrl;
+      }
+    } else if (!finalImageUrl) {
       finalImageUrl = relativeUrl;
-      mediaType = 'image';
     }
-  } else {
-    if (fields.imageUrl !== undefined) {
-      if (fields.imageUrl && !HTTP_URL_PATTERN.test(fields.imageUrl)) {
-        return { errorStatus: 400, errorMessage: 'imageUrl must be a valid http or https URL' };
-      }
-      finalImageUrl = fields.imageUrl;
+  }
+
+  if (finalImageUrl === undefined && fields.imageUrl !== undefined) {
+    if (fields.imageUrl && !HTTP_URL_PATTERN.test(fields.imageUrl)) {
+      await cleanupUploadedFiles(allFiles);
+      return { errorStatus: 400, errorMessage: 'imageUrl must be a valid http or https URL' };
     }
-    if (fields.videoUrl !== undefined) {
-      if (fields.videoUrl && !HTTP_URL_PATTERN.test(fields.videoUrl)) {
-        return { errorStatus: 400, errorMessage: 'videoUrl must be a valid http or https URL' };
-      }
-      finalVideoUrl = fields.videoUrl;
+    finalImageUrl = fields.imageUrl;
+  }
+  if (finalVideoUrl === undefined && fields.videoUrl !== undefined) {
+    if (fields.videoUrl && !HTTP_URL_PATTERN.test(fields.videoUrl)) {
+      await cleanupUploadedFiles(allFiles);
+      return { errorStatus: 400, errorMessage: 'videoUrl must be a valid http or https URL' };
     }
-    if (finalVideoUrl) {
-      mediaType = 'video';
-    } else if (finalImageUrl) {
-      mediaType = 'image';
-    }
+    finalVideoUrl = fields.videoUrl;
+  }
+
+  if (finalVideoUrl) {
+    mediaType = 'video';
+  } else if (finalImageUrl) {
+    mediaType = 'image';
   }
 
   if (requireContent && !fields.quote && !finalImageUrl && !finalVideoUrl) {
-    await safeUnlink(uploadedFile && uploadedFile.path);
+    await cleanupUploadedFiles(allFiles);
     return { errorStatus: 400, errorMessage: 'Provide a quote, image, or video' };
   }
 
-  return { fields, finalImageUrl, finalVideoUrl, mediaType, uploadedFile };
+  return { fields, finalImageUrl, finalVideoUrl, mediaType, uploadedFile, allFiles };
 }
 
 async function deleteTemplateAndAsset(template) {
