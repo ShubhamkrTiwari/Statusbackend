@@ -25,11 +25,25 @@ function hashOtp(otp) {
   return createHash('sha256').update(otp).digest('hex');
 }
 
-function publicUser(user) {
+function resolveProfilePicUrl(rawUrl, req) {
+  if (!rawUrl) {
+    return '';
+  }
+  if (rawUrl.startsWith('/uploads/') && req && typeof req.get === 'function') {
+    const host = req.get('host');
+    if (host) {
+      return `${req.protocol}://${host}${rawUrl}`;
+    }
+  }
+  return rawUrl;
+}
+
+function publicUser(user, req) {
   return {
     id: user._id,
     displayName: user.displayName,
     email: user.email,
+    profilePic: resolveProfilePicUrl(user.profilePic || '', req),
     isVerified: user.isVerified,
     purpose: user.purpose,
     religion: user.religion,
@@ -224,7 +238,7 @@ async function getMe(req, res, next) {
       return undefined;
     }
 
-    return res.status(200).json({ user: publicUser(user) });
+    return res.status(200).json({ user: publicUser(user, req) });
   } catch (error) {
     return next(error);
   }
@@ -260,9 +274,20 @@ async function updateMe(req, res, next) {
       updates[field] = trimmed;
     }
 
+    if (Object.prototype.hasOwnProperty.call(body, 'profilePic')) {
+      if (typeof body.profilePic !== 'string') {
+        return res.status(400).json({ message: 'profilePic must be a string' });
+      }
+      const trimmedPic = body.profilePic.trim();
+      if (trimmedPic.length > 1000) {
+        return res.status(400).json({ message: 'profilePic must be at most 1000 characters' });
+      }
+      updates.profilePic = trimmedPic;
+    }
+
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({
-        message: 'Provide at least one profile field to update: displayName, purpose, religion, language'
+        message: 'Provide at least one profile field to update: displayName, purpose, religion, language, profilePic'
       });
     }
 
@@ -276,11 +301,46 @@ async function updateMe(req, res, next) {
 
     return res.status(200).json({
       message: 'Profile updated',
-      user: publicUser(user)
+      user: publicUser(user, req)
     });
   } catch (error) {
     return next(error);
   }
 }
 
-module.exports = { sendOtp, verifyOtp, getMe, updateMe };
+/**
+ * Uploads and saves the authenticated user's profile picture.
+ */
+async function uploadProfilePic(req, res, next) {
+  try {
+    const files = req.files || {};
+    const file =
+      (Array.isArray(files.image) && files.image[0]) ||
+      (Array.isArray(files.thumbnail) && files.thumbnail[0]) ||
+      (Array.isArray(files.media) && files.media[0]) ||
+      (Array.isArray(files.file) && files.file[0]) ||
+      null;
+
+    if (!file) {
+      return res.status(400).json({ message: 'Profile image file is required' });
+    }
+
+    const user = await findAuthenticatedUser(req, res);
+    if (!user) {
+      return undefined;
+    }
+
+    user.profilePic = `/uploads/templates/${file.filename}`;
+    await user.save();
+
+    return res.status(200).json({
+      message: 'Profile picture updated',
+      profilePic: resolveProfilePicUrl(user.profilePic, req),
+      user: publicUser(user, req)
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+module.exports = { sendOtp, verifyOtp, getMe, updateMe, uploadProfilePic };

@@ -46,9 +46,13 @@ function getUploadedFiles(req) {
     result.videoFile = req.files.video[0];
     result.allFiles.push(result.videoFile);
   }
-  if (Array.isArray(req.files.image) && req.files.image[0]) {
-    result.imageFile = req.files.image[0];
-    result.allFiles.push(result.imageFile);
+  for (const field of ['image', 'thumbnail', 'overlay']) {
+    if (Array.isArray(req.files[field]) && req.files[field][0]) {
+      if (!result.imageFile) {
+        result.imageFile = req.files[field][0];
+      }
+      result.allFiles.push(req.files[field][0]);
+    }
   }
   for (const field of ['media', 'file']) {
     if (Array.isArray(req.files[field]) && req.files[field][0]) {
@@ -87,6 +91,28 @@ function resolveImageUrl(rawUrl, req) {
   return rawUrl;
 }
 
+function parseJsonField(rawValue, { expectArray = false } = {}) {
+  if (rawValue === undefined || rawValue === null || rawValue === '') {
+    return { value: expectArray ? [] : {} };
+  }
+  let parsed = rawValue;
+  if (typeof rawValue === 'string') {
+    try {
+      parsed = JSON.parse(rawValue);
+    } catch {
+      return { error: 'must be valid JSON' };
+    }
+  }
+  if (expectArray) {
+    if (!Array.isArray(parsed)) {
+      return { error: 'must be a JSON array' };
+    }
+  } else if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return { error: 'must be a JSON object' };
+  }
+  return { value: parsed };
+}
+
 function formatTemplate(doc, viewerUserId, req) {
   const likedBy = Array.isArray(doc.likedBy) ? doc.likedBy : [];
   const isLiked = Boolean(
@@ -107,6 +133,10 @@ function formatTemplate(doc, viewerUserId, req) {
     videoUrl: resolvedVideoUrl,
     mediaType,
     fontFamily: doc.fontFamily || 'Poppins',
+    textLayers: Array.isArray(doc.textLayers) ? doc.textLayers : [],
+    imageLayers: Array.isArray(doc.imageLayers) ? doc.imageLayers : [],
+    effects: doc.effects && typeof doc.effects === 'object' ? doc.effects : {},
+    isEditable: doc.isEditable !== undefined ? Boolean(doc.isEditable) : true,
     likesCount: Math.max(0, Number(doc.likesCount) || 0),
     isLiked,
     createdBy: doc.createdBy || null,
@@ -246,7 +276,57 @@ async function parseTemplatePayload(req, { requireContent = true } = {}) {
     return { errorStatus: 400, errorMessage: 'Provide a quote, image, or video' };
   }
 
-  return { fields, finalImageUrl, finalVideoUrl, mediaType, uploadedFile, allFiles };
+  let textLayers;
+  if (body.textLayers !== undefined) {
+    const parsedText = parseJsonField(body.textLayers, { expectArray: true });
+    if (parsedText.error) {
+      await cleanupUploadedFiles(allFiles);
+      return { errorStatus: 400, errorMessage: `textLayers ${parsedText.error}` };
+    }
+    textLayers = parsedText.value;
+  }
+
+  let imageLayers;
+  if (body.imageLayers !== undefined) {
+    const parsedImages = parseJsonField(body.imageLayers, { expectArray: true });
+    if (parsedImages.error) {
+      await cleanupUploadedFiles(allFiles);
+      return { errorStatus: 400, errorMessage: `imageLayers ${parsedImages.error}` };
+    }
+    imageLayers = parsedImages.value;
+  }
+
+  let effects;
+  if (body.effects !== undefined) {
+    const parsedEffects = parseJsonField(body.effects, { expectArray: false });
+    if (parsedEffects.error) {
+      await cleanupUploadedFiles(allFiles);
+      return { errorStatus: 400, errorMessage: `effects ${parsedEffects.error}` };
+    }
+    effects = parsedEffects.value;
+  }
+
+  let isEditable;
+  if (body.isEditable !== undefined) {
+    if (typeof body.isEditable === 'boolean') {
+      isEditable = body.isEditable;
+    } else if (typeof body.isEditable === 'string') {
+      isEditable = body.isEditable.trim().toLowerCase() !== 'false';
+    }
+  }
+
+  return {
+    fields,
+    finalImageUrl,
+    finalVideoUrl,
+    mediaType,
+    textLayers,
+    imageLayers,
+    effects,
+    isEditable,
+    uploadedFile,
+    allFiles
+  };
 }
 
 async function deleteTemplateAndAsset(template) {
@@ -275,7 +355,16 @@ async function createTemplate(req, res, next) {
     if (parsed.errorStatus) {
       return res.status(parsed.errorStatus).json({ message: parsed.errorMessage });
     }
-    const { fields, finalImageUrl, finalVideoUrl, mediaType } = parsed;
+    const {
+      fields,
+      finalImageUrl,
+      finalVideoUrl,
+      mediaType,
+      textLayers,
+      imageLayers,
+      effects,
+      isEditable
+    } = parsed;
 
     const user = await User.findById(userId);
     if (!user) {
@@ -297,6 +386,10 @@ async function createTemplate(req, res, next) {
       videoUrl: finalVideoUrl || '',
       mediaType: mediaType || (finalVideoUrl ? 'video' : 'image'),
       fontFamily: fields.fontFamily || 'Poppins',
+      textLayers: Array.isArray(textLayers) ? textLayers : [],
+      imageLayers: Array.isArray(imageLayers) ? imageLayers : [],
+      effects: effects && typeof effects === 'object' ? effects : {},
+      isEditable: isEditable !== undefined ? isEditable : true,
       createdBy: user._id
     });
 

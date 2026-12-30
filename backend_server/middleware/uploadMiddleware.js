@@ -44,7 +44,7 @@ const upload = multer({
   storage,
   limits: {
     fileSize: MAX_MEDIA_SIZE_BYTES,
-    files: 2
+    files: 4
   },
   fileFilter: (req, file, cb) => {
     if (!Object.prototype.hasOwnProperty.call(ALLOWED_MIME_TYPES, file.mimetype)) {
@@ -60,6 +60,8 @@ const upload = multer({
 
 const uploadTemplateImage = upload.fields([
   { name: 'image', maxCount: 1 },
+  { name: 'thumbnail', maxCount: 1 },
+  { name: 'overlay', maxCount: 1 },
   { name: 'video', maxCount: 1 },
   { name: 'media', maxCount: 1 },
   { name: 'file', maxCount: 1 }

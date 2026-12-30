@@ -4,6 +4,7 @@ const userSchema = new mongoose.Schema(
   {
     displayName: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    profilePic: { type: String, trim: true, default: '' },
     isVerified: { type: Boolean, default: false },
     purpose: { type: String, default: 'Personal' },
     religion: { type: String, default: 'Hindu' },
