@@ -88,9 +88,15 @@ async function renderTemplateVideo(req, res, next) {
     const outputFilename = `${randomUUID()}.mp4`;
     const outputPath = path.join(RENDER_DIR, outputFilename);
 
+    const CANVAS_SCALE = 2.4;
+    const FONT_FILE = '/usr/share/fonts/custom/Poppins-Bold.ttf';
+    const hasFontFile = fs.existsSync(FONT_FILE);
+
     const args = ['-y', '-i', videoPath];
-    const filterParts = [];
-    let currentLabel = '0:v';
+    const filterParts = [
+      '[0:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1[v_base]'
+    ];
+    let currentLabel = 'v_base';
 
     if (overlayPath) {
       args.push('-i', overlayPath);
@@ -100,10 +106,18 @@ async function renderTemplateVideo(req, res, next) {
           : {};
       const scaleFactor = Number(layer.scale) > 0 ? Math.min(Number(layer.scale), 3) : 1;
       const overlaySize = Math.round(180 * scaleFactor);
-      const offsetX = Number.isFinite(Number(layer.x)) ? Math.round(Number(layer.x)) : 0;
-      const offsetY = Number.isFinite(Number(layer.y)) ? Math.round(Number(layer.y)) : 0;
+      const offsetX = Number.isFinite(Number(layer.x)) ? Math.round(Number(layer.x) * CANVAS_SCALE) : 0;
+      const offsetY = Number.isFinite(Number(layer.y)) ? Math.round(Number(layer.y) * CANVAS_SCALE) : 0;
 
-      filterParts.push(`[1:v]scale=${overlaySize}:-1[ovl]`);
+      if (layer.shape === 'circle') {
+        const radius = Math.floor(overlaySize / 2);
+        filterParts.push(
+          `[1:v]scale=${overlaySize}:${overlaySize}:force_original_aspect_ratio=increase,crop=${overlaySize}:${overlaySize},format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lte(pow(X-${radius},2)+pow(Y-${radius},2),pow(${radius},2)),255,0)'[ovl]`
+        );
+      } else {
+        filterParts.push(`[1:v]scale=${overlaySize}:-1[ovl]`);
+      }
+
       filterParts.push(
         `[${currentLabel}][ovl]overlay=(main_w-overlay_w)/2+(${offsetX}):(main_h-overlay_h)/2+(${offsetY})[v_ovl]`
       );
@@ -113,6 +127,7 @@ async function renderTemplateVideo(req, res, next) {
     const textLayers = Array.isArray(template.textLayers) ? template.textLayers : [];
     const customText =
       req.body && typeof req.body.text === 'string' ? req.body.text.trim() : '';
+    const fontOption = hasFontFile ? `fontfile=${FONT_FILE}:` : '';
 
     if (textLayers.length > 0) {
       textLayers.forEach((layer, index) => {
@@ -122,22 +137,22 @@ async function renderTemplateVideo(req, res, next) {
         if (!text) {
           return;
         }
-        const fontSize = Number(layer.fontSize) > 0 ? Math.round(Number(layer.fontSize) * 1.4) : 32;
+        const fontSize = Number(layer.fontSize) > 0 ? Math.round(Number(layer.fontSize) * CANVAS_SCALE) : 48;
         const fontColor =
           typeof layer.color === 'string' && layer.color.trim() ? layer.color.trim() : 'white';
-        const offsetX = Number.isFinite(Number(layer.x)) ? Math.round(Number(layer.x)) : 0;
-        const offsetY = Number.isFinite(Number(layer.y)) ? Math.round(Number(layer.y)) : 0;
+        const offsetX = Number.isFinite(Number(layer.x)) ? Math.round(Number(layer.x) * CANVAS_SCALE) : 0;
+        const offsetY = Number.isFinite(Number(layer.y)) ? Math.round(Number(layer.y) * CANVAS_SCALE) : 0;
         const nextLabel = `v_txt_${index}`;
 
         filterParts.push(
-          `[${currentLabel}]drawtext=text='${text}':fontsize=${fontSize}:fontcolor=${fontColor}:x=(w-text_w)/2+(${offsetX}):y=(h-text_h)/2+(${offsetY})[${nextLabel}]`
+          `[${currentLabel}]drawtext=${fontOption}text='${text}':fontsize=${fontSize}:fontcolor=${fontColor}:x=(w-text_w)/2+(${offsetX}):y=(h-text_h)/2+(${offsetY})[${nextLabel}]`
         );
         currentLabel = nextLabel;
       });
     } else if (customText || template.quote) {
       const text = escapeDrawtext(customText || template.quote);
       filterParts.push(
-        `[${currentLabel}]drawtext=text='${text}':fontsize=34:fontcolor=white:x=(w-text_w)/2:y=(h-text_h)/2[v_txt]`
+        `[${currentLabel}]drawtext=${fontOption}text='${text}':fontsize=48:fontcolor=white:x=(w-text_w)/2:y=(h-text_h)/2[v_txt]`
       );
       currentLabel = 'v_txt';
     }
