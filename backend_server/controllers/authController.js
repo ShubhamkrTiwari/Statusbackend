@@ -10,6 +10,10 @@ const OTP_LIFETIME_MS = 10 * 60 * 1000;
 const OTP_RESEND_INTERVAL_MS = 30 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DEMO_REVIEW_EMAIL = (process.env.DEMO_REVIEW_EMAIL || 'playreview@caratonetechnologies.com')
+  .trim()
+  .toLowerCase();
+const DEMO_REVIEW_OTP = (process.env.DEMO_REVIEW_OTP || '123456').trim();
 const PROFILE_FIELD_LIMITS = {
   displayName: 80,
   purpose: 60,
@@ -76,6 +80,10 @@ async function sendOtp(req, res, next) {
       return res.status(400).json({ message: 'A valid email is required' });
     }
 
+    if (DEMO_REVIEW_EMAIL && email === DEMO_REVIEW_EMAIL) {
+      return res.status(200).json({ message: 'OTP sent to your email' });
+    }
+
     const previousOtp = await Otp.findOne({ email });
     if (
       previousOtp &&
@@ -132,23 +140,30 @@ async function verifyOtp(req, res, next) {
       return res.status(400).json({ message: 'A valid email and 6-digit OTP are required' });
     }
 
-    const record = await Otp.findOne({ email, expiresAt: { $gt: new Date() } });
-    if (!record) {
-      return res.status(400).json({ message: 'OTP is invalid or expired' });
-    }
-    if (record.attempts >= OTP_MAX_ATTEMPTS) {
-      return res.status(429).json({ message: 'Too many incorrect OTP attempts; request a new code' });
-    }
+    const isDemoReviewer = Boolean(DEMO_REVIEW_EMAIL && email === DEMO_REVIEW_EMAIL);
+    if (isDemoReviewer) {
+      if (otp !== DEMO_REVIEW_OTP) {
+        return res.status(400).json({ message: 'OTP is invalid or expired' });
+      }
+    } else {
+      const record = await Otp.findOne({ email, expiresAt: { $gt: new Date() } });
+      if (!record) {
+        return res.status(400).json({ message: 'OTP is invalid or expired' });
+      }
+      if (record.attempts >= OTP_MAX_ATTEMPTS) {
+        return res.status(429).json({ message: 'Too many incorrect OTP attempts; request a new code' });
+      }
 
-    const expectedHash = Buffer.from(record.otp, 'hex');
-    const receivedHash = Buffer.from(hashOtp(otp), 'hex');
-    if (
-      expectedHash.length !== receivedHash.length ||
-      !timingSafeEqual(expectedHash, receivedHash)
-    ) {
-      record.attempts += 1;
-      await record.save();
-      return res.status(400).json({ message: 'OTP is invalid or expired' });
+      const expectedHash = Buffer.from(record.otp, 'hex');
+      const receivedHash = Buffer.from(hashOtp(otp), 'hex');
+      if (
+        expectedHash.length !== receivedHash.length ||
+        !timingSafeEqual(expectedHash, receivedHash)
+      ) {
+        record.attempts += 1;
+        await record.save();
+        return res.status(400).json({ message: 'OTP is invalid or expired' });
+      }
     }
 
     let user = await User.findOne({ email });
